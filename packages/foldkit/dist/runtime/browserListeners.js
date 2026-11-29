@@ -1,0 +1,83 @@
+import { Option, String } from 'effect';
+import { OptionExt, StringExt } from '../effectExtensions/index.js';
+import { UrlRequest } from '../navigation/urlRequest.js';
+export const addNavigationEventListeners = (dispatch, routingConfig) => {
+    const removePopStateListener = addPopStateListener(dispatch, routingConfig);
+    const removeLinkClickListener = addLinkClickListener(dispatch, routingConfig);
+    const removeProgrammaticNavigationListener = addProgrammaticNavigationListener(dispatch, routingConfig);
+    return () => {
+        removePopStateListener();
+        removeLinkClickListener();
+        removeProgrammaticNavigationListener();
+    };
+};
+const addPopStateListener = (dispatch, routingConfig) => {
+    const onPopState = () => {
+        dispatch(routingConfig.onUrlChange(locationToUrl()));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => {
+        window.removeEventListener('popstate', onPopState);
+    };
+};
+export const addLinkClickListener = (dispatch, routingConfig) => {
+    const onLinkClick = (event) => {
+        const isNonPrimaryButton = event.button !== 0;
+        const isModifierKeyPressed = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+        const isDefaultPrevented = event.defaultPrevented;
+        if (isNonPrimaryButton || isModifierKeyPressed || isDefaultPrevented) {
+            return;
+        }
+        const eventTarget = event.target;
+        if (!(eventTarget instanceof Element)) {
+            return;
+        }
+        const maybeLink = Option.fromNullishOr(eventTarget.closest('a'));
+        if (Option.isNone(maybeLink)) {
+            return;
+        }
+        const { value: link } = maybeLink;
+        const { href } = link;
+        if (String.isEmpty(href)) {
+            return;
+        }
+        const isNonSelfTarget = !String.isEmpty(link.target) && link.target !== '_self';
+        const isDownloadLink = link.hasAttribute('download');
+        if (isNonSelfTarget || isDownloadLink) {
+            return;
+        }
+        event.preventDefault();
+        const linkUrl = new URL(href);
+        const currentUrl = new URL(window.location.href);
+        if (linkUrl.origin !== currentUrl.origin) {
+            dispatch(routingConfig.onUrlRequest(UrlRequest.External({ href })));
+            return;
+        }
+        dispatch(routingConfig.onUrlRequest(UrlRequest.Internal({ url: urlToFoldkitUrl(linkUrl) })));
+    };
+    document.addEventListener('click', onLinkClick);
+    return () => {
+        document.removeEventListener('click', onLinkClick);
+    };
+};
+const addProgrammaticNavigationListener = (dispatch, routingConfig) => {
+    const onProgrammaticNavigation = () => {
+        dispatch(routingConfig.onUrlChange(locationToUrl()));
+    };
+    window.addEventListener('foldkit:urlchange', onProgrammaticNavigation);
+    return () => {
+        window.removeEventListener('foldkit:urlchange', onProgrammaticNavigation);
+    };
+};
+const urlToFoldkitUrl = (url) => {
+    const { protocol, hostname, port, pathname, search, hash } = url;
+    return {
+        protocol,
+        host: hostname,
+        port: OptionExt.fromString(port),
+        pathname,
+        search: StringExt.stripPrefixNonEmpty('?')(search),
+        hash: StringExt.stripPrefixNonEmpty('#')(hash),
+    };
+};
+const locationToUrl = () => urlToFoldkitUrl(new URL(window.location.href));

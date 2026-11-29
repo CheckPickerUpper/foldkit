@@ -1,0 +1,1 @@
+{"version":3,"file":"dialogRuntime.d.ts","sourceRoot":"","sources":["../../src/dom/dialogRuntime.ts"],"names":[],"mappings":"AAAA,OAAO,EAAE,OAAO,EAAE,MAAM,QAAQ,CAAA;;uBAMT,MAAM,OAAO;uBACb,CAAC,EAAE,EAAE,MAAM,KAAK,IAAI;yBAClB,CAAC,EAAE,EAAE,MAAM,KAAK,IAAI;;AAN7C,yEAAyE;AACzE,qBAAa,aAAc,SAAQ,kBAON;CAAG"}

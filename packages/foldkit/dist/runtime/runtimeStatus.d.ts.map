@@ -1,0 +1,1 @@
+{"version":3,"file":"runtimeStatus.d.ts","sourceRoot":"","sources":["../../src/runtime/runtimeStatus.ts"],"names":[],"mappings":"AAAA;;;;;;GAMG;AACH,MAAM,MAAM,aAAa,GAAG;IAM1B,iBAAiB,EAAE,OAAO,CAAA;IAO1B,gBAAgB,EAAE,OAAO,CAAA;IAIzB,SAAS,EAAE,OAAO,CAAA;CACnB,CAAA;AAED,4EAA4E;AAC5E,eAAO,MAAM,iBAAiB,QAAO,aAInC,CAAA"}
