@@ -1,6 +1,7 @@
-import { Effect, Exit, Function, Schema, pipe } from 'effect'
+import { Data, Effect, Exit, Function, Schema, pipe } from 'effect'
 
 import {
+  DiscardModelMessage,
   PreserveModelMessage,
   RequestModelMessage,
   RestoreModelMessage,
@@ -8,6 +9,7 @@ import {
 
 const encodePreserveModelMessage =
   Schema.encodeUnknownSync(PreserveModelMessage)
+const encodeDiscardModelMessage = Schema.encodeUnknownSync(DiscardModelMessage)
 const encodeRequestModelMessage = Schema.encodeUnknownSync(RequestModelMessage)
 const decodeRestoreModelMessage = Schema.decodeUnknownExit(RestoreModelMessage)
 
@@ -24,6 +26,41 @@ export const preserveModel = (
       ),
     )
   }
+}
+
+export const discardPreservedModel = (id: string): void => {
+  if (import.meta.hot) {
+    import.meta.hot.send(
+      'foldkit:discard-model',
+      encodeDiscardModelMessage(DiscardModelMessage.make({ id })),
+    )
+  }
+}
+
+/**
+ * The Model Schema of runtime `runtimeId` could not encode its current Model
+ * as JSON, so the runtime asked the plugin to drop the Model it preserved
+ * earlier. `isReloadFlush` is `true` when the encode ran on
+ * `vite:beforeFullReload` and `false` for a debounced preserve. `cause` holds
+ * the Schema issue and the path to the value that failed.
+ */
+export class PreservedModelEncodeFailed extends Data.TaggedError(
+  'PreservedModelEncodeFailed',
+)<
+  Readonly<{
+    runtimeId: string
+    isReloadFlush: boolean
+    cause: Schema.SchemaError
+  }>
+> {}
+
+export const warnPreservedModelEncodeFailed = (
+  failure: PreservedModelEncodeFailed,
+): void => {
+  console.warn(
+    `[foldkit] Discarded the preserved Model of runtime "${failure.runtimeId}", because its Model Schema cannot encode the current Model as JSON. Until the Model encodes again, a reload starts this runtime from init: ${failure.cause.message}`,
+    failure,
+  )
 }
 
 const PLUGIN_RESPONSE_TIMEOUT_MS = 500

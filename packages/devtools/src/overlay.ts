@@ -13,6 +13,7 @@ import {
   Predicate,
   Record,
   Schema,
+  SchemaGetter,
   Stream,
   String,
   SubscriptionRef,
@@ -114,10 +115,27 @@ const UnknownByReference = Schema.Unknown.pipe(
   Schema.overrideToEquivalence(() => (a, b) => a === b),
 )
 
+/**
+ * An inspected Model or Message snapshot, held in the overlay Model. Its JSON
+ * form is `null`, which decodes to `Option.none()`. The runtime preserves the
+ * overlay Model across a development reload by encoding it as JSON, and a
+ * snapshot is an application value in its decoded form, which can hold values
+ * with no JSON form, such as `Option`, `HashMap`, and `Date`. A restored
+ * overlay shows the snapshot again once it inspects an entry, which the store
+ * subscription does at once while the overlay follows the latest entry.
+ */
+const InspectedSnapshot = Schema.Option(UnknownByReference).annotate({
+  toCodecJson: () =>
+    Schema.link<Option.Option<unknown>>()(Schema.Null, {
+      decode: SchemaGetter.succeed(Option.none()),
+      encode: SchemaGetter.succeed(null),
+    }),
+})
+
 const Screen = Schema.Literals(['Messages', 'Settings'])
 type Screen = typeof Screen.Type
 
-const Model = Schema.Struct({
+export const Model = Schema.Struct({
   isOpen: Schema.Boolean,
   isMobile: Schema.Boolean,
   screen: Screen,
@@ -130,8 +148,8 @@ const Model = Schema.Struct({
   selectedIndex: Schema.Number,
   isFollowingLatest: Schema.Boolean,
   isFollowingTop: Schema.Boolean,
-  maybeInspectedModel: Schema.Option(UnknownByReference),
-  maybeInspectedMessage: Schema.Option(UnknownByReference),
+  maybeInspectedModel: InspectedSnapshot,
+  maybeInspectedMessage: InspectedSnapshot,
   submodelTags: Schema.Array(Schema.String),
   maybeSubmodelFilter: Schema.Option(Schema.String),
   isFlattened: Schema.Boolean,

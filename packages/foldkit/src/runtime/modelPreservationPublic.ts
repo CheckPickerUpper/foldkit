@@ -1,4 +1,5 @@
 export {
+  DiscardModelMessage,
   PreserveModelMessage,
   RequestModelMessage,
   RestoreModelMessage,

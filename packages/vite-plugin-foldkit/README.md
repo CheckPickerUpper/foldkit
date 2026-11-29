@@ -50,6 +50,7 @@ The plugin uses Vite's WebSocket connection to communicate between the dev serve
 
 - **On file change**: The browser sends the current Model to the Vite server for preservation.
 - **On reload**: The browser requests the preserved Model from the server and initializes the Foldkit Runtime with it.
+- **When the Model cannot be encoded**: If the Model Schema cannot encode the current Model as JSON, the browser logs a `[foldkit]` warning and the server drops the Model it preserved earlier, so the next reload starts the application from `init` rather than from an older Model.
 
 The Model survives development reloads but clears on a manual browser refresh, so a refresh still resets the application.
 

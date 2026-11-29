@@ -6,13 +6,14 @@ import {
   HashMap,
   HashSet,
   Option,
+  Schema,
   SubscriptionRef,
 } from 'effect'
 import { DEVTOOLS_HOST_ID } from 'foldkit/devtools-host'
 import type { DevToolsStore, StoreState } from 'foldkit/devtools-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { CopyPayloadToClipboard, createOverlay } from './overlay.js'
+import { CopyPayloadToClipboard, Model, createOverlay } from './overlay.js'
 
 const initialStoreState: StoreState = {
   entries: [],
@@ -417,5 +418,35 @@ describe('DevTools payload copy', () => {
     expect(writeText).toHaveBeenCalledWith(
       JSON.stringify({ count: 1 }, null, 2),
     )
+  })
+})
+
+describe('DevTools Model preservation', () => {
+  it('encodes inspected snapshots that hold non-JSON values, and restores them as none', () => {
+    const InspectedSnapshots = Schema.Struct({
+      maybeInspectedModel: Model.fields.maybeInspectedModel,
+      maybeInspectedMessage: Model.fields.maybeInspectedMessage,
+    })
+    const InspectedSnapshotsJson = Schema.toCodecJson(InspectedSnapshots)
+
+    const encoded = Schema.encodeSync(InspectedSnapshotsJson)({
+      maybeInspectedModel: Option.some({
+        maybeSelectedPostId: Option.some('post-1'),
+        titleByPostId: HashMap.make(['post-1', 'Hello']),
+        loadedAt: new Date(0),
+      }),
+      maybeInspectedMessage: Option.some({
+        _tag: 'ClickedPost',
+        clickedAt: new Date(0),
+      }),
+    })
+    const restored = Schema.decodeUnknownSync(InspectedSnapshotsJson)(
+      JSON.parse(JSON.stringify(encoded)),
+    )
+
+    expect(restored).toEqual({
+      maybeInspectedModel: Option.none(),
+      maybeInspectedMessage: Option.none(),
+    })
   })
 })

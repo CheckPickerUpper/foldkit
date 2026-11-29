@@ -440,6 +440,45 @@ describe('DevTools MCP relay', () => {
   )
 
   it(
+    'restores no Model on reload after the runtime discards the Model it preserved',
+    async () => {
+      const server = await startListeningServer({ devToolsMcpPort: false })
+      const plugin = server.config.plugins.find(
+        candidate => candidate.name === 'foldkit',
+      )
+      if (
+        plugin === undefined ||
+        !Predicate.isFunction(plugin.handleHotUpdate)
+      ) {
+        throw new Error(
+          'expected the foldkit plugin with a handleHotUpdate hook',
+        )
+      }
+
+      const client = await openHmrClient(serverPort(server))
+      sendCustom(client, 'foldkit:preserve-model', {
+        id: 'app',
+        model: { count: 1 },
+        isReloadFlush: false,
+      })
+      sendCustom(client, 'foldkit:discard-model', { id: 'app' })
+      expect(await requestModel(client, 'marker')).toBeUndefined()
+
+      const hotUpdate: HmrContext = {
+        file: join(PACKAGE_ROOT, 'src', 'index.ts'),
+        timestamp: Date.now(),
+        modules: [await server.moduleGraph.ensureEntryFromUrl('/src/index.ts')],
+        read: () => '',
+        server,
+      }
+      plugin.handleHotUpdate.call(pluginContext, hotUpdate)
+
+      expect(await requestModel(client, 'app')).toBeUndefined()
+    },
+    TEST_TIMEOUT,
+  )
+
+  it(
     'closes connected MCP clients when the dev server closes',
     async () => {
       const { server, relayPort } = await startOnConfiguredRelayPort(

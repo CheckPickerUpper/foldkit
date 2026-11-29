@@ -9,6 +9,13 @@ export const PreserveModelMessage = Schema.Struct({
 /** Browser → plugin: the runtime preserves its current Model under a stable id. */
 export type PreserveModelMessage = typeof PreserveModelMessage.Type
 
+/** Browser → plugin: the runtime's Model Schema cannot encode its current Model as JSON, so the plugin drops the Model preserved under this id. A reload before the next successful preserve starts the runtime from `init` instead of restoring an older Model. */
+export const DiscardModelMessage = Schema.Struct({
+  id: Schema.String,
+})
+/** Browser → plugin: the runtime asks the plugin to drop the Model preserved under its id. */
+export type DiscardModelMessage = typeof DiscardModelMessage.Type
+
 /** Browser → plugin: the runtime requests its previously-preserved Model on startup, scoped by id. */
 export const RequestModelMessage = Schema.Struct({
   id: Schema.String,

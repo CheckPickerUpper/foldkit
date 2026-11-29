@@ -49,7 +49,12 @@ import {
 } from './hydrationHandoff.js'
 import { forkManagedResourceFibers } from './managedResourceFibers.js'
 import { type MessageQueue, makeMessageQueue } from './messageQueue.js'
-import { preserveModel } from './modelPreservationBridge.js'
+import {
+  PreservedModelEncodeFailed,
+  discardPreservedModel,
+  preserveModel,
+  warnPreservedModelEncodeFailed,
+} from './modelPreservationBridge.js'
 import { makePreserveScheduler } from './preserveScheduler.js'
 import { type ResolvedViewTransition, makeRenderer } from './renderer.js'
 import { makeResourceProvider } from './resourceProvider.js'
@@ -456,7 +461,31 @@ export const makeRuntime = <
           Model as Schema.Codec<Model>,
         )
         const decodePreservedModel = Schema.decodeUnknownExit(ModelJsonCodec)
-        const encodePreservedModel = Schema.encodeUnknownSync(ModelJsonCodec)
+        const encodePreservedModel = Schema.encodeEffect(ModelJsonCodec)
+
+        const encodeAndPreserveModel = (
+          model: Model,
+          isReloadFlush: boolean,
+        ): Effect.Effect<void> =>
+          encodePreservedModel(model).pipe(
+            Effect.flatMap(encodedModel =>
+              Effect.sync(() =>
+                preserveModel(runtimeId, encodedModel, isReloadFlush),
+              ),
+            ),
+            Effect.catchTag('SchemaError', cause =>
+              Effect.sync(() => {
+                discardPreservedModel(runtimeId)
+                warnPreservedModelEncodeFailed(
+                  new PreservedModelEncodeFailed({
+                    runtimeId,
+                    isReloadFlush,
+                    cause,
+                  }),
+                )
+              }),
+            ),
+          )
 
         const currentUrl: Option.Option<Url> = Option.fromNullishOr(
           routingConfig,
@@ -493,14 +522,8 @@ export const makeRuntime = <
         const PRESERVE_DEBOUNCE = Duration.millis(200)
         const preserveScheduler = yield* makePreserveScheduler<Model>(
           {
-            onDebounce: model =>
-              Effect.sync(() =>
-                preserveModel(runtimeId, encodePreservedModel(model), false),
-              ),
-            onFlush: model =>
-              Effect.sync(() =>
-                preserveModel(runtimeId, encodePreservedModel(model), true),
-              ),
+            onDebounce: model => encodeAndPreserveModel(model, false),
+            onFlush: model => encodeAndPreserveModel(model, true),
           },
           PRESERVE_DEBOUNCE,
         )

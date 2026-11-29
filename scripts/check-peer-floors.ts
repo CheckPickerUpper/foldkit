@@ -56,8 +56,8 @@ const FLOORS = [
     packageDir: 'packages/vite-plugin-foldkit',
     packageName: '@foldkit/vite-plugin',
     dependency: 'foldkit',
-    minimum: '0.167.0',
-    safePackageVersion: '0.27.0',
+    minimum: '0.172.0',
+    safePackageVersion: '0.30.0',
   },
 ] as const
 

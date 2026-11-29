@@ -33,6 +33,7 @@ import {
   RuntimeInfo,
 } from 'foldkit/devtools-protocol'
 import {
+  DiscardModelMessage,
   PreserveModelMessage,
   RequestModelMessage,
   RestoreModelMessage,
@@ -233,6 +234,7 @@ const shouldForceEffectEntries = (
 
 type Event = Data.TaggedEnum<{
   PreserveModelReceived: { payload: unknown }
+  DiscardModelReceived: { payload: unknown }
   RequestModelReceived: { payload: unknown }
   BrowserEventFrameReceived: { data: unknown; client: WebSocketClient }
   BrowserResponseFrameReceived: { data: unknown }
@@ -320,6 +322,17 @@ const handlePreserveModelReceived = (state: State, payload: unknown) =>
         }
         return HashMap.set(current, id, entry)
       }),
+  })
+
+const handleDiscardModelReceived = (state: State, payload: unknown) =>
+  Exit.match(Schema.decodeUnknownExit(DiscardModelMessage)(payload), {
+    onFailure: error =>
+      Console.warn(
+        '[foldkit:preserve] failed to decode discard-model payload',
+        error,
+      ),
+    onSuccess: ({ id }) =>
+      Ref.update(state.preservedModels, HashMap.remove(id)),
   })
 
 const handleRequestModelReceived = (
@@ -603,6 +616,8 @@ const dispatchEvent = (server: ViteDevServer, state: State, event: Event) =>
     Match.tagsExhaustive({
       PreserveModelReceived: ({ payload }) =>
         handlePreserveModelReceived(state, payload),
+      DiscardModelReceived: ({ payload }) =>
+        handleDiscardModelReceived(state, payload),
       RequestModelReceived: ({ payload }) =>
         handleRequestModelReceived(server, state, payload),
       BrowserEventFrameReceived: ({ data, client }) =>
@@ -643,6 +658,9 @@ const registerViteWsHandlers = (
   Effect.sync(() => {
     server.ws.on('foldkit:preserve-model', payload =>
       enqueue(Event.PreserveModelReceived({ payload })),
+    )
+    server.ws.on('foldkit:discard-model', payload =>
+      enqueue(Event.DiscardModelReceived({ payload })),
     )
     server.ws.on('foldkit:request-model', payload =>
       enqueue(Event.RequestModelReceived({ payload })),
