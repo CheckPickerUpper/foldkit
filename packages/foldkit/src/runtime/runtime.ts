@@ -671,6 +671,7 @@ export const makeRuntime = <
           render,
           setLastDirtyMessage,
           scheduleRenderFrame,
+          cancelScheduledFrame,
           skipPendingViewTransition,
           devToolsRenderBridge,
         } = yield* makeRenderer<Model, Message>({
@@ -882,6 +883,10 @@ export const makeRuntime = <
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             status.isRuntimeDisposed = true
+            // NOTE: cancel any queued render frame or fallback timer so a
+            // disposed runtime neither leaks timers nor repaints a released
+            // container, and settle any waiter parked on `Render.afterCommit`.
+            cancelScheduledFrame()
             // NOTE: a transition outliving the runtime would keep animating
             // over a container the teardown is about to restore.
             skipPendingViewTransition()
