@@ -1,10 +1,13 @@
 import { Effect, Option } from 'effect';
 import { RenderCommit } from './commit.js';
-const nextAnimationFrame = Effect.callback(resume => {
-    const handle = requestAnimationFrame(() => resume(Effect.void));
-    return Effect.sync(() => cancelAnimationFrame(handle));
+import { FrameScheduler, browserFrameScheduler } from './frameScheduler.js';
+const nextFrameWith = (frameScheduler) => Effect.callback(resume => {
+    const cancel = frameScheduler.scheduleFrame(() => resume(Effect.void));
+    return Effect.sync(cancel);
 });
-const awaitCommitOrFrame = (renderCommit) => 
+const resolveFrameScheduler = Effect.map(Effect.serviceOption(FrameScheduler), Option.getOrElse(() => browserFrameScheduler));
+const nextAnimationFrame = Effect.flatMap(resolveFrameScheduler, nextFrameWith);
+const awaitCommitOrFrame = (renderCommit, frameScheduler) => 
 // NOTE: the pending check and the registration share one synchronous body,
 // so no commit can land between them. Split across two Effects this would
 // depend on which scheduler is installed: a fiber can yield anywhere on its
@@ -19,8 +22,8 @@ Effect.callback(resume => {
         const unsubscribe = renderCommit.onNextCommit(() => resume(Effect.void));
         return Effect.sync(unsubscribe);
     }
-    const handle = requestAnimationFrame(() => resume(Effect.void));
-    return Effect.sync(() => cancelAnimationFrame(handle));
+    const cancel = frameScheduler.scheduleFrame(() => resume(Effect.void));
+    return Effect.sync(cancel);
 });
 /**
  * Completes after the runtime's next render commits. The runtime batches
@@ -52,9 +55,10 @@ Effect.callback(resume => {
  */
 export const afterCommit = Effect.gen(function* () {
     const maybeRenderCommit = yield* Effect.serviceOption(RenderCommit);
+    const frameScheduler = yield* resolveFrameScheduler;
     return yield* Option.match(maybeRenderCommit, {
-        onNone: () => nextAnimationFrame,
-        onSome: awaitCommitOrFrame,
+        onNone: () => nextFrameWith(frameScheduler),
+        onSome: renderCommit => awaitCommitOrFrame(renderCommit, frameScheduler),
     });
 });
 /**

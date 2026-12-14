@@ -3,6 +3,7 @@ import { __abandonRender as abandonHtmlRender, __beginRenderTransaction as begin
 import { __hydrateVNode } from '../hydrate.js';
 import { FOLDKIT_APP_ATTRIBUTE } from '../hydrationMarker.js';
 import { MountRuntime, MountTracker } from '../mount/index.js';
+import { FrameScheduler, browserFrameScheduler, } from '../render/frameScheduler.js';
 import { __patchVNode, __recoverVNodeAfterPatchFailure, } from '../vdom.js';
 import { noOpDispatch, renderCrashView, } from './crashUI.js';
 import { Dispatch } from './dispatch.js';
@@ -30,12 +31,15 @@ export const makeRenderer = ({ status, container, view, htmlBuilder, manageDocum
             commitNotifier.notifyCommitted();
         }
     };
+    const maybeFrameScheduler = yield* Effect.serviceOption(FrameScheduler);
+    const frameScheduler = Option.getOrElse(maybeFrameScheduler, () => browserFrameScheduler);
     // NOTE: `isRenderFrameScheduled` clears when the frame callback
     // starts, which on the View Transition path is before the patch runs.
     // `commitNotifier` tracks the patch itself, so `Render.afterCommit`
     // waits for the commit rather than for the frame that scheduled it.
     let isRenderFrameScheduled = false;
     let isRunningRenderFrame = false;
+    let maybeCancelScheduledFrame = Option.none();
     let maybeEarlyRenderFrame = Option.none();
     // NOTE: resume clears the DevTools store's pause flag before its frame
     // patches the live view. This distinguishes that intentional repaint
@@ -43,6 +47,19 @@ export const makeRenderer = ({ status, container, view, htmlBuilder, manageDocum
     // the historical view.
     let isLiveViewRestorePending = false;
     let queueRefusalCount = 0;
+    const cancelPendingRenderFrame = () => {
+        isRenderFrameScheduled = false;
+        isLiveViewRestorePending = false;
+        if (Option.isSome(maybeCancelScheduledFrame)) {
+            const { value: cancel } = maybeCancelScheduledFrame;
+            maybeCancelScheduledFrame = Option.none();
+            cancel();
+        }
+    };
+    const cancelScheduledFrame = () => {
+        cancelPendingRenderFrame();
+        settlePendingCommit();
+    };
     // NOTE: the Model behind the DOM currently on screen, which is what a
     // View Transition animates away from. Seeded with `initModel` because
     // the init render paints it, and advanced only where a render actually
@@ -125,7 +142,10 @@ export const makeRenderer = ({ status, container, view, htmlBuilder, manageDocum
                 }
             }),
         });
-    }).pipe(Effect.ensuring(Effect.sync(() => clearKeyedLazyCaches(boundaryRegistry)))));
+    }).pipe(Effect.ensuring(Effect.sync(() => {
+        cancelScheduledFrame();
+        clearKeyedLazyCaches(boundaryRegistry);
+    }))));
     // NOTE: shared by every crash path: the init render, the plain
     // message drain and render frame (which reach it through
     // `Effect.runFork` from their catch blocks), and the Command and
@@ -142,6 +162,9 @@ export const makeRenderer = ({ status, container, view, htmlBuilder, manageDocum
             return;
         }
         status.isCrashed = true;
+        // NOTE: cancel any queued render frame or fallback timer so a
+        // crashed runtime does not fire a dead frame behind the crash view.
+        cancelPendingRenderFrame();
         // NOTE: the crash view should appear at once, not animate in from
         // a snapshot of the state that crashed.
         skipPendingViewTransition();
@@ -501,7 +524,15 @@ export const makeRenderer = ({ status, container, view, htmlBuilder, manageDocum
             queueMicrotask(renderFramePlain);
             return;
         }
-        requestAnimationFrame(renderFramePlain);
+        let isFrameCompleted = false;
+        const cancel = frameScheduler.scheduleFrame(() => {
+            isFrameCompleted = true;
+            maybeCancelScheduledFrame = Option.none();
+            renderFramePlain();
+        });
+        if (!isFrameCompleted) {
+            maybeCancelScheduledFrame = Option.some(cancel);
+        }
     };
     const devToolsRenderBridge = {
         // NOTE: passes `noOpDispatch` so declarative handlers and Mounts
@@ -573,6 +604,7 @@ export const makeRenderer = ({ status, container, view, htmlBuilder, manageDocum
         render,
         setLastDirtyMessage,
         scheduleRenderFrame,
+        cancelScheduledFrame,
         skipPendingViewTransition,
         devToolsRenderBridge,
     };

@@ -31,6 +31,7 @@ export type Renderer<Model, Message> = Readonly<{
     render: (model: Model, maybeMessage: Option.Option<Message>) => Effect.Effect<void>;
     setLastDirtyMessage: (message: Message) => void;
     scheduleRenderFrame: () => void;
+    cancelScheduledFrame: () => void;
     skipPendingViewTransition: () => void;
     devToolsRenderBridge: DevToolsRenderBridge;
 }>;

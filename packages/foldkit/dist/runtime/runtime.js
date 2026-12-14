@@ -213,7 +213,7 @@ export const makeRuntime = ({ ports, kind, Model, Flags: FlagsCodec, configuredF
             const releaseDialogs = Effect.suspend(() => Effect.forEach(pipe(dialogIds, Array.fromIterable, Array.reverse), id => releaseDialogResources(id).pipe(Effect.catchCause(cause => Effect.sync(() => {
                 console.error('[foldkit] Releasing dialog resources failed:', id, Cause.squash(cause));
             }))), { discard: true }));
-            const { crashWith, render, setLastDirtyMessage, scheduleRenderFrame, skipPendingViewTransition, devToolsRenderBridge, } = yield* makeRenderer({
+            const { crashWith, render, setLastDirtyMessage, scheduleRenderFrame, cancelScheduledFrame, skipPendingViewTransition, devToolsRenderBridge, } = yield* makeRenderer({
                 status,
                 container,
                 view,
@@ -359,6 +359,10 @@ export const makeRuntime = ({ ports, kind, Model, Flags: FlagsCodec, configuredF
             // Either way no Message is processed against a closing runtime.
             yield* Effect.addFinalizer(() => Effect.sync(() => {
                 status.isRuntimeDisposed = true;
+                // NOTE: cancel any queued render frame or fallback timer so a
+                // disposed runtime neither leaks timers nor repaints a released
+                // container, and settle any waiter parked on `Render.afterCommit`.
+                cancelScheduledFrame();
                 // NOTE: a transition outliving the runtime would keep animating
                 // over a container the teardown is about to restore.
                 skipPendingViewTransition();

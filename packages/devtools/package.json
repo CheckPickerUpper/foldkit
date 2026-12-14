@@ -1,6 +1,6 @@
 {
   "name": "@foldkit/devtools",
-  "version": "0.172.0-acr.1",
+  "version": "0.172.0-acr.2",
   "description": "In-browser DevTools overlay for Foldkit applications",
   "type": "module",
   "exports": {
